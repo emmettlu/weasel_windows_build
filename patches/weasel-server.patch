@@ -1,0 +1,173 @@
+diff --git a/WeaselServer/WeaselServer.cpp b/WeaselServer/WeaselServer.cpp
+index b4cf8b2..0489142 100644
+--- a/WeaselServer/WeaselServer.cpp
++++ b/WeaselServer/WeaselServer.cpp
+@@ -9,7 +9,6 @@
+ #include <WeaselUI.h>
+ #include <RimeWithWeasel.h>
+ #include <WeaselUtility.h>
+-#include <winsparkle.h>
+ #include <functional>
+ #include <ShellScalingApi.h>
+ #include <WinUser.h>
+@@ -84,6 +83,9 @@ int WINAPI _tWinMain(HINSTANCE hInstance,
+     return 0;
+   }
+ 
++  if (!wcscmp(L"/update", lpstrCmdLine))
++    return ERROR_NOT_SUPPORTED;
++
+   // command line option /q stops the running server
+   bool quit = !wcscmp(L"/q", lpstrCmdLine) || !wcscmp(L"/quit", lpstrCmdLine);
+   // restart if already running
+@@ -106,11 +108,6 @@ int WINAPI _tWinMain(HINSTANCE hInstance,
+       return 0;
+   }
+ 
+-  bool check_updates = !wcscmp(L"/update", lpstrCmdLine);
+-  if (check_updates) {
+-    WeaselServerApp::check_update();
+-  }
+-
+   CreateDirectory(WeaselUserDataPath().c_str(), NULL);
+ 
+   int nRet = 0;
+diff --git a/WeaselServer/WeaselServer.rc b/WeaselServer/WeaselServer.rc
+index 53fcadd45ddf3bd25a067c053c65aefe67d366fe..1660db6a4775a27b5c4cbc3708ded4725b334ca0 100644
+GIT binary patch
+delta 34
+pcmbQRiE-at#tl-On^y_W5#D@9)lC#gWHD`4vQrY?d@In59RT#p4I%&l
+
+delta 2157
+zcmeHIO)mpc6g_3(BP6ORQ4+Hf5=pgqQwxh~DJdef8@r~ZO)XF)7LwUoSdiJWVQV3}
+z7r($Su=OXz!o9D3)0x(1r4os}Os03<{W$NPdv5P8T&K6L8(-UW7%Q|Q2xAQibfO)8
+zTKwi`4zskPNMaR>(8$Z~t(oqjeq#)W&@lml5Jt(TWRJ;j$_`=^<4D=|gWzv!Um!#A
+zQ<fdX2HBIA&3l3}R{TRMzaa|>N~f0t7`Rqm42FX_p$g{0!clyZVuRK`7ZylcwocFm
+z0+wBhSKtgTzzHhosslKgI!!IOfa4}~Iu1VyEEg68K-qlLoZqs0=-Tb4D;3L_yK#@c
+zM1(C9d0`?iNz_H@SAq!rr&adsAEnh`3R$fSL~iU8GP&Po$Ui2%HK}U5IO<TY;b_<&
+zNViJ4wbFQ7w}$HdlI|udTBy>7kW<7yRap2Hoqk=n4ruFgru<O0@2j?o-a0ibiLQ%y
+zqddbKII}+_UJlf^ng12y4N0$>*be3!N4%tKmh>Ejc@%FopS!NF?n2E)U&ncu`#$%S
+zz1f&AjAk_qV+cv}tS{z`V4idxLEJvt&47QT_!7uB6}7>~Zue#WyOAf}kqB}moHVwm
+i5jL@n0=*BgLx0gJ?9<L3*$RfoeCQqc0LpPpw7dd%;UhHw
+
+diff --git a/WeaselServer/WeaselServerApp.cpp b/WeaselServer/WeaselServerApp.cpp
+index e09c4c5..4cae358 100644
+--- a/WeaselServer/WeaselServerApp.cpp
++++ b/WeaselServer/WeaselServerApp.cpp
+@@ -16,17 +16,6 @@ int WeaselServerApp::Run() {
+   if (!m_server.Start())
+     return -1;
+ 
+-  // win_sparkle_set_appcast_url("http://localhost:8000/weasel/update/appcast.xml");
+-  win_sparkle_set_registry_path("Software\\Rime\\Weasel\\Updates");
+-  if (GetThreadUILanguage() ==
+-      MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL))
+-    win_sparkle_set_lang("zh-TW");
+-  else if (GetThreadUILanguage() ==
+-           MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED))
+-    win_sparkle_set_lang("zh-CN");
+-  else
+-    win_sparkle_set_lang("en");
+-  win_sparkle_init();
+   m_ui.Create(m_server.GetHWnd());
+ 
+   m_handler->Initialize();
+@@ -40,7 +29,6 @@ int WeaselServerApp::Run() {
+   m_handler->Finalize();
+   m_ui.Destroy();
+   tray_icon.RemoveIcon();
+-  win_sparkle_cleanup();
+ 
+   return ret;
+ }
+@@ -67,7 +55,6 @@ void WeaselServerApp::SetupMenuHandlers() {
+                           std::bind(open, L"https://rime.im/"));
+   m_server.AddMenuHandler(ID_WEASELTRAY_FORUM,
+                           std::bind(open, L"https://rime.im/discuss/"));
+-  m_server.AddMenuHandler(ID_WEASELTRAY_CHECKUPDATE, check_update);
+   m_server.AddMenuHandler(ID_WEASELTRAY_INSTALLDIR, std::bind(explore, dir));
+   m_server.AddMenuHandler(ID_WEASELTRAY_USERCONFIG,
+                           std::bind(explore, WeaselUserDataPath()));
+diff --git a/WeaselServer/WeaselServerApp.h b/WeaselServer/WeaselServerApp.h
+index d5e32e0..0a9b735 100644
+--- a/WeaselServer/WeaselServerApp.h
++++ b/WeaselServer/WeaselServerApp.h
+@@ -9,7 +9,6 @@
+ #include <filesystem>
+ #include <functional>
+ #include <memory>
+-#include <winsparkle.h>
+ 
+ #include "WeaselTrayIcon.h"
+ 
+@@ -33,22 +32,6 @@ class WeaselServerApp {
+                                     SW_SHOWNORMAL) > 32;
+   }
+ 
+-  static bool check_update() {
+-    // when checked manually, show testing versions too
+-    std::string feed_url = GetCustomResource("ManualUpdateFeedURL", "APPCAST");
+-    std::wstring channel{};
+-    auto ret = RegGetStringValue(HKEY_CURRENT_USER, L"Software\\Rime\\Weasel",
+-                                 L"UpdateChannel", channel);
+-    if (!ret && channel == L"testing") {
+-      feed_url = GetCustomResource("TestingManualUpdateFeedURL", "APPCAST");
+-    }
+-    if (!feed_url.empty()) {
+-      win_sparkle_set_appcast_url(feed_url.c_str());
+-    }
+-    win_sparkle_check_update_with_ui();
+-    return true;
+-  }
+-
+   static fs::path install_dir() {
+     WCHAR exe_path[MAX_PATH] = {0};
+     GetModuleFileNameW(GetModuleHandle(NULL), exe_path, _countof(exe_path));
+diff --git a/WeaselSetup/WeaselSetup.cpp b/WeaselSetup/WeaselSetup.cpp
+index 259af11..30f274a 100644
+--- a/WeaselSetup/WeaselSetup.cpp
++++ b/WeaselSetup/WeaselSetup.cpp
+@@ -152,14 +152,9 @@ static int Run(LPTSTR lpCmdLine) {
+                           L"Language", L"eng", REG_SZ);
+   }
+ 
+-  if (!wcscmp(L"/eu", lpCmdLine)) {
+-    return SetRegKeyValue(HKEY_CURRENT_USER, L"Software\\Rime\\weasel\\Updates",
+-                          L"CheckForUpdates", L"1", REG_SZ);
+-  }
+-  if (!wcscmp(L"/du", lpCmdLine)) {
+-    return SetRegKeyValue(HKEY_CURRENT_USER, L"Software\\Rime\\weasel\\Updates",
+-                          L"CheckForUpdates", L"0", REG_SZ);
+-  }
++  if (!wcscmp(L"/eu", lpCmdLine) || !wcscmp(L"/du", lpCmdLine) ||
++      !wcscmp(L"/testing", lpCmdLine) || !wcscmp(L"/release", lpCmdLine))
++    return ERROR_NOT_SUPPORTED;
+ 
+   if (!wcscmp(L"/toggleime", lpCmdLine)) {
+     return SetRegKeyValue(HKEY_CURRENT_USER, L"Software\\Rime\\weasel",
+@@ -169,14 +164,6 @@ static int Run(LPTSTR lpCmdLine) {
+     return SetRegKeyValue(HKEY_CURRENT_USER, L"Software\\Rime\\weasel",
+                           L"ToggleImeOnOpenClose", L"no", REG_SZ);
+   }
+-  if (!wcscmp(L"/testing", lpCmdLine)) {
+-    return SetRegKeyValue(HKEY_CURRENT_USER, L"Software\\Rime\\weasel",
+-                          L"UpdateChannel", L"testing", REG_SZ);
+-  }
+-  if (!wcscmp(L"/release", lpCmdLine)) {
+-    return SetRegKeyValue(HKEY_CURRENT_USER, L"Software\\Rime\\weasel",
+-                          L"UpdateChannel", L"release", REG_SZ);
+-  }
+   bool hans = !wcscmp(L"/s", lpCmdLine);
+   if (hans)
+     return install(false, silent, old_ime_support);
+diff --git a/WeaselTSF/WeaselTSF.rc b/WeaselTSF/WeaselTSF.rc
+index 648bad1d09558829b6f53d375e5469e239cdf6c2..464594b9aae9bc4194356804b2fc3d4ae6dd1241 100644
+GIT binary patch
+delta 26
+icmdl~^QvOQHi6ASf=AdluaVruK6#DgvCX@bDx?9jdkk3s
+
+delta 212
+zcmaD=v8iUmHUUj%h75*OhGd3p1_g#RhJ1!1AYIB(z>va_$WQ{5DF*U27}OX-CvW7F
+zoNOQ<BkauJ!Qjf^%;3!s$`HWd!r;gdGI^o4_~Zf+k<Hr#j<5?Z%6gi<A=RTuCmp8s
+dqntJ&t&?>Wj%{|3e8VPqAcG9;n{^cIWB_UGHb?*f
+

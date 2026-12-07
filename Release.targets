@@ -1,0 +1,27 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)' == 'Release'">
+    <ClCompile>
+      <Optimization>MinSpace</Optimization>
+      <FavorSizeOrSpeed>Size</FavorSizeOrSpeed>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <WholeProgramOptimization>true</WholeProgramOptimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <StringPooling>true</StringPooling>
+      <AdditionalOptions>%(AdditionalOptions) /Gw</AdditionalOptions>
+    </ClCompile>
+    <Lib>
+      <LinkTimeCodeGeneration>true</LinkTimeCodeGeneration>
+    </Lib>
+    <Link>
+      <!-- The IME and TSF DLL have the same basename and link in parallel. -->
+      <ImportLibrary Condition="'$(MSBuildProjectName)' == 'WeaselIME'">$(IntDir)$(MSBuildProjectName).lib</ImportLibrary>
+      <ProgramDatabaseFile Condition="'$(MSBuildProjectName)' == 'WeaselIME'">$(IntDir)$(MSBuildProjectName).pdb</ProgramDatabaseFile>
+      <LinkTimeCodeGeneration>UseLinkTimeCodeGeneration</LinkTimeCodeGeneration>
+      <OptimizeReferences>true</OptimizeReferences>
+      <AdditionalOptions>%(AdditionalOptions) /OPT:ICF=5</AdditionalOptions>
+    </Link>
+  </ItemDefinitionGroup>
+</Project>

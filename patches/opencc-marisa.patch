@@ -1,0 +1,38 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -210,7 +210,8 @@ if(NOT USE_SYSTEM_MARISA)
+   message(STATUS "Use bundled marisa library.")
+   add_subdirectory(deps/marisa-0.2.6)
+ else()
+-  find_library(LIBMARISA NAMES marisa)
++  find_package(marisa CONFIG REQUIRED)
++  set(LIBMARISA marisa)
+   if (LIBMARISA)
+     message(STATUS "libmarisa found: ${LIBMARISA}")
+   else()
+diff --git a/data/CMakeLists.txt b/data/CMakeLists.txt
+--- a/data/CMakeLists.txt
++++ b/data/CMakeLists.txt
+@@ -3,4 +3,5 @@
+ set(OPENCC_DICT_BIN opencc_dict)
++set(OPENCC_DICT_TOOL opencc_dict CACHE STRING "Host dictionary compiler")
+ set(DICT_MERGE_BIN "${PYTHON_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/merge.py")
+ set(DICT_REVERSE_BIN "${PYTHON_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/reverse.py")
+ set(DICT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/dictionary)
+@@ -136,13 +137,13 @@
+     COMMENT
+       "Building ${DICT}.ocd2"
+     COMMAND
+-      ${OPENCC_DICT_BIN}
++      ${OPENCC_DICT_TOOL}
+         --input ${DICT_${DICT}_INPUT}
+         --output ${DICT}.ocd2
+         --from text
+         --to ocd2
+     DEPENDS
+       ${DICT_WIN32_DEPENDS}
+-      ${OPENCC_DICT_BIN}
++      ${OPENCC_DICT_TOOL}
+       ${DICT_${DICT}_INPUT}
+   )

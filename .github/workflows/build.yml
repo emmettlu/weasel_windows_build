@@ -1,0 +1,191 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.isa }})
+    strategy:
+      fail-fast: false
+      matrix:
+        isa: [AVX2, AVX512]
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: cmd
+        working-directory: source
+    env:
+      BOOST_ROOT: ${{ github.workspace }}\deps\boost_1_84_0
+      ISA: ${{ matrix.isa }}
+      _CL_: /arch:${{ matrix.isa }} /O1 /Os /Ob0 /Oi /Gy /GF /Gw /MT
+      RELEASE_BUILD: 1
+      PLATFORM_TOOLSET: v143
+      BJAM_TOOLSET: msvc-14.3
+
+    steps:
+      - name: Check out build configuration
+        uses: actions/checkout@v6
+
+      - name: Check out Weasel 0.16.3
+        uses: actions/checkout@v6
+        with:
+          repository: rime/weasel
+          ref: 3c70aedf9ff6288be82041c580ff7f00c7f8e6f1
+          path: source
+
+      - name: Apply Weasel resource and updater changes
+        run: git apply --ignore-space-change "%GITHUB_WORKSPACE%\patches\weasel-server.patch"
+
+      - name: Check out librime 1.11.2
+        uses: actions/checkout@v6
+        with:
+          repository: rime/librime
+          ref: 5b09f35bab12683d8ed5e8663c18c940e971b954
+          path: source/librime
+
+      - name: Fetch pinned librime dependencies
+        working-directory: source/librime
+        run: |
+          git submodule update --init --depth 1 deps/leveldb deps/yaml-cpp deps/marisa-trie deps/opencc || exit /b 1
+          git -C deps/opencc apply "%GITHUB_WORKSPACE%\patches\opencc-marisa.patch"
+
+      - name: Check out Octagram plugin
+        uses: actions/checkout@v6
+        with:
+          repository: lotem/librime-octagram
+          ref: bd12863f45fbbd5c7db06d5ec8be8987b10253bf
+          path: source/librime/plugins/octagram
+
+      - name: Check out Predict plugin
+        uses: actions/checkout@v6
+        with:
+          repository: rime/librime-predict
+          ref: 72e4d717e56c6542569c88b317700b3471164c42
+          path: source/librime/plugins/predict
+
+      - name: Select upstream v143 configuration
+        run: copy env.vs2022.bat env.bat
+
+      - name: Identify runner image for the Boost LTO cache
+        id: runner-image
+        run: |
+          >> "%GITHUB_OUTPUT%" echo version=%ImageVersion%
+
+      - name: Cache Boost 1.84.0
+        uses: actions/cache@v4
+        id: boost
+        with:
+          path: ${{ env.BOOST_ROOT }}
+          key: boost-1.84.0-v143-win32-x64-release-os-lto-${{ matrix.isa }}-${{ steps.runner-image.outputs.version }}-${{ hashFiles('.github/workflows/build.yml') }}
+
+      - name: Build Boost libraries
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl.exe -fL --retry 3 https://archives.boost.io/release/1.84.0/source/boost_1_84_0.7z -o boost.7z || exit /b 1
+          certutil -hashfile boost.7z SHA256 | findstr /i 81a4d10075731966477276c47324ecd9cac02da49899d36c48eba66e40014f25 || exit /b 1
+          7z x boost.7z -o"%GITHUB_WORKSPACE%\deps" -bso0 || exit /b 1
+          set "_CL_=/O1 /Os /Ob0 /Oi /Gy /GF /Gw /MT"
+          set BOOST_COMPILED_LIBS=cxxflags=/arch:%ISA% cflags=/arch:%ISA% variant=release threading=multi optimization=space lto=on
+          call build.bat boost || exit /b 1
+          dir /b "%BOOST_ROOT%\stage\lib\*vc143*mt-s-x32*.lib" || exit /b 1
+          dir /b "%BOOST_ROOT%\stage\lib\*vc143*mt-s-x64*.lib" || exit /b 1
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v3
+        with:
+          msbuild-architecture: x64
+
+      - name: Set up Windows SDK
+        uses: emmettlu/setup-winsdk@v2
+        with:
+          version: 10.0.19041.0
+
+      - name: Set up MSVC
+        uses: emmettlu/setup-msvc@v2
+        with:
+          version: 143
+          atlmfc: true
+
+      - name: Build host dictionary compiler
+        if: matrix.isa == 'AVX512'
+        run: |
+          set "_CL_="
+          cmake -S librime/deps/opencc -B "%RUNNER_TEMP%/opencc-host" -G Ninja ^
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 ^
+            -DBUILD_SHARED_LIBS=OFF "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=%RUNNER_TEMP%/opencc-host/bin" || exit /b 1
+          cmake --build "%RUNNER_TEMP%/opencc-host" --target opencc_dict --parallel || exit /b 1
+          "%RUNNER_TEMP%\opencc-host\bin\opencc_dict.exe" --help || exit /b 1
+          >> "%GITHUB_ENV%" echo OPENCC_DICT_TOOL=%RUNNER_TEMP%/opencc-host/bin/opencc_dict.exe
+
+      - name: Build librime DLLs
+        run: |
+          call "%GITHUB_WORKSPACE%\build-librime.cmd" x64 || exit /b 1
+          call "%GITHUB_WORKSPACE%\build-librime.cmd" Win32 || exit /b 1
+          dumpbin /headers output\rime.dll | findstr /c:"8664 machine (x64)" || exit /b 1
+          dumpbin /headers output\Win32\rime.dll | findstr /c:"14C machine (x86)" || exit /b 1
+
+      - name: Prepare input method data
+        run: |
+          git submodule update --init plum || exit /b 1
+          set "PATH=%ProgramFiles%\Git\bin;%PATH%"
+          call build.bat data || exit /b 1
+          if not exist output\data\essay.txt exit /b 1
+          if not exist output\data\opencc\TSCharacters.ocd2 exit /b 1
+
+      - name: Generate upstream build properties
+        env:
+          VERSION_MAJOR: 0
+          VERSION_MINOR: 16
+          VERSION_PATCH: 3
+          PRODUCT_VERSION: 0.16.3.0
+          FILE_VERSION: 0.16.3.0
+        run: cscript //nologo render.js weasel.props BOOST_ROOT PLATFORM_TOOLSET VERSION_MAJOR VERSION_MINOR VERSION_PATCH PRODUCT_VERSION FILE_VERSION
+
+      - name: Build Weasel components
+        run: |
+          rem Use the same installed v143 toolset as CMake for both architectures.
+          set VCToolsVersion=
+          set VCToolsInstallDir=
+          set LIB=
+          set INCLUDE=
+          for %%A in (x64 Win32) do (
+            msbuild weasel.sln /m /p:ForceImportBeforeCppTargets="%GITHUB_WORKSPACE%\Release.targets" /p:Configuration=Release /p:Platform=%%A /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=%UCRTVersion% || exit /b 1
+          )
+
+      - name: Package Windows ZIPs
+        working-directory: source/output
+        run: |
+          dumpbin /headers weaselx64.dll | findstr /c:"8664 machine (x64)" || exit /b 1
+          dumpbin /headers weasel.dll | findstr /c:"14C machine (x86)" || exit /b 1
+          for %%F in (WeaselServer.exe Win32\WeaselServer.exe) do (
+            dumpbin /imports "%%F" > "%RUNNER_TEMP%\server-imports.txt" || exit /b 1
+            findstr /i /c:"WinSparkle.dll" "%RUNNER_TEMP%\server-imports.txt" && exit /b 1
+          )
+          call "%GITHUB_WORKSPACE%\package.cmd" x64 || exit /b 1
+          call "%GITHUB_WORKSPACE%\package.cmd" x86 || exit /b 1
+
+      - name: Record binary sizes
+        run: |
+          for %%F in (output\rime.dll output\Win32\rime.dll output\Weasel*.exe output\Weasel*.dll output\Weasel*.ime output\Win32\Weasel*.exe "%GITHUB_WORKSPACE%\weasel-*.zip") do (
+            echo %%F %%~zF bytes
+            >> "%GITHUB_STEP_SUMMARY%" echo %%F %%~zF bytes
+          )
+
+      - name: Upload x64 ZIP
+        uses: actions/upload-artifact@v7
+        with:
+          path: weasel-0.16.3.0-x64-${{ matrix.isa }}.zip
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload x86 ZIP
+        uses: actions/upload-artifact@v7
+        with:
+          path: weasel-0.16.3.0-x86-${{ matrix.isa }}.zip
+          archive: false
+          if-no-files-found: error
