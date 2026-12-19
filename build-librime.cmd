@@ -17,8 +17,8 @@ set "deps=%RUNNER_TEMP%\rime-deps-%arch%"
 set "build=%RUNNER_TEMP%\rime-build-%arch%"
 rem The VS generator selects the installed v143 compiler for each architecture.
 rem Compiler identification projects can use Debug runtime checks.
-set "release_flags=%_CL_%"
-set "_CL_="
+set "release_flags=%MSVC_COMPILE_PARA%"
+set "MSVC_COMPILE_PARA="
 set VCToolsVersion=
 set VCToolsInstallDir=
 set INCLUDE=
@@ -34,7 +34,7 @@ call :dependency yaml-cpp "-DYAML_MSVC_SHARED_RT=OFF" "-DYAML_CPP_BUILD_TESTS=OF
 call :dependency marisa-trie || exit /b 1
 if not defined OPENCC_DICT_TOOL set "OPENCC_DICT_TOOL=opencc_dict"
 call :dependency opencc "-DUSE_SYSTEM_MARISA=ON" "-DOPENCC_DICT_TOOL=%OPENCC_DICT_TOOL%" || exit /b 1
-set "_CL_="
+set "MSVC_COMPILE_PARA="
 
 cmake -S librime -B "%build%" %common% ^
   "-DCMAKE_PREFIX_PATH=%deps%" "-DBOOST_ROOT=%BOOST_ROOT%" ^
@@ -43,8 +43,8 @@ cmake -S librime -B "%build%" %common% ^
   "-DCMAKE_SHARED_LINKER_FLAGS_RELEASE=/INCREMENTAL:NO /OPT:REF /OPT:ICF=5" ^
   "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY_RELEASE=%build%\implib" ^
   -DENABLE_LOGGING=OFF -DBUILD_STATIC=ON -DBUILD_SHARED_LIBS=ON -DBUILD_MERGED_PLUGINS=ON -DBUILD_TEST=OFF || exit /b 1
-set "_CL_=%release_flags%"
-cmake --build "%build%" --config Release --target rime --parallel -- /p:CLToolPath="%FILTERED_TOOLS%\%platform%" || exit /b 1
+set "MSVC_COMPILE_PARA=%release_flags%"
+cmake --build "%build%" --config Release --target rime --parallel -- /p:CLToolPath="%FILTERED_TOOLS%\%platform%" /p:LinkToolPath="%FILTERED_TOOLS%\%platform%" || exit /b 1
 copy /y "%build%\bin\Release\rime.dll" "%out%\rime.dll" || exit /b 1
 copy /y "%build%\implib\rime.lib" "%libdir%\rime.lib" || exit /b 1
 if "%platform%"=="Win32" exit /b 0
@@ -54,10 +54,10 @@ copy /y "%deps%\share\opencc\*.*" output\data\opencc\ || exit /b 1
 exit /b 0
 
 :dependency
-set "_CL_="
+set "MSVC_COMPILE_PARA="
 cmake -S "librime\deps\%1" -B "%build%-%1" %common% ^
   "-DCMAKE_INSTALL_PREFIX=%deps%" "-DCMAKE_PREFIX_PATH=%deps%" ^
   -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF %~2 %~3 %~4 %~5 || exit /b 1
-set "_CL_=%release_flags%"
-cmake --build "%build%-%1" --config Release --target install --parallel -- /p:CLToolPath="%FILTERED_TOOLS%\%platform%" || exit /b 1
+set "MSVC_COMPILE_PARA=%release_flags%"
+cmake --build "%build%-%1" --config Release --target install --parallel -- /p:CLToolPath="%FILTERED_TOOLS%\%platform%" /p:LinkToolPath="%FILTERED_TOOLS%\%platform%" || exit /b 1
 exit /b 0

@@ -116,6 +116,7 @@ jobs:
           curl.exe -fL --retry 3 https://archives.boost.io/release/1.84.0/source/boost_1_84_0.7z -o boost.7z || exit /b 1
           7z x boost.7z -o"%GITHUB_WORKSPACE%\deps" -bso0 || exit /b 1
           git -C "%GITHUB_WORKSPACE%" apply --directory=deps/boost_1_84_0 --ignore-space-change "%GITHUB_WORKSPACE%\patches\boost-v143.patch" || exit /b 1
+          set "MSVC_COMPILE_PARA="
           set "_CL_=/Os /Ob0 /Oi /Gy /GF /Gw /MT"
           set BOOST_COMPILED_LIBS=cxxflags=/arch:%ISA% cflags=/arch:%ISA% variant=release optimization=space threading=multi lto=on
           call build.bat boost || exit /b 1
@@ -125,7 +126,7 @@ jobs:
       - name: Build host dictionary compiler
         if: matrix.isa == 'AVX512'
         run: |
-          set "_CL_="
+          set "MSVC_COMPILE_PARA="
           cmake -S librime/deps/opencc -B "%RUNNER_TEMP%/opencc-host" -G Ninja ^
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 ^
             -DBUILD_SHARED_LIBS=OFF "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=%RUNNER_TEMP%/opencc-host/bin" || exit /b 1
@@ -165,8 +166,11 @@ jobs:
           set LIB=
           set INCLUDE=
           for %%A in (x64 Win32) do (
-            msbuild weasel.sln /m /p:ForceImportBeforeCppTargets="%GITHUB_WORKSPACE%\Release.targets" /p:Configuration=Release /p:Platform=%%A /p:CLToolPath="%FILTERED_TOOLS%\%%A" /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=%UCRTVersion% || exit /b 1
+            msbuild weasel.sln /m /p:ForceImportBeforeCppTargets="%GITHUB_WORKSPACE%\Release.targets" /p:Configuration=Release /p:Platform=%%A /p:CLToolPath="%FILTERED_TOOLS%\%%A" /p:LinkToolPath="%FILTERED_TOOLS%\%%A" /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=%UCRTVersion% || exit /b 1
           )
+
+      - name: Check linker invocation
+        run: if not exist "%FILTERED_TOOLS%\x64\link.exe.used" exit /b 1
 
       - name: Verify binaries
         uses: emmettlu/setup-msvc/verify@v3
