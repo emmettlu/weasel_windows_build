@@ -22,7 +22,7 @@ jobs:
     env:
       BOOST_ROOT: ${{ github.workspace }}\deps\boost_1_84_0
       ISA: ${{ matrix.isa }}
-      _CL_: /arch:${{ matrix.isa }} /Os /Ob0 /Oi /Gy /GF /Gw /MT
+      _CL_: /arch:${{ matrix.isa }} /Os /Ob0 /Oi /Gy /Gw /MT
       RELEASE_BUILD: 1
       PLATFORM_TOOLSET: v143
       BJAM_TOOLSET: msvc-14.3
@@ -96,6 +96,7 @@ jobs:
         with:
           version: 143
           prefer-size: true
+          release: true
           atlmfc: true
 
       - name: Identify runner image for the Boost LTO cache
