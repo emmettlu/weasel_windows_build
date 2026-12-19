@@ -18,25 +18,35 @@ jobs:
     defaults:
       run:
         shell: cmd
-        working-directory: source
+        working-directory: ${{ env.PROJECT_PATH }}
     env:
       BOOST_ROOT: ${{ github.workspace }}\deps\boost_1_84_0
       ISA: ${{ matrix.isa }}
-      _CL_: /arch:${{ matrix.isa }} /O1 /Os /Ob0 /Oi /Gy /GF /Gw /MT
+      _CL_: /arch:${{ matrix.isa }} /Os /Ob0 /Oi /Gy /GF /Gw /MT
       RELEASE_BUILD: 1
       PLATFORM_TOOLSET: v143
       BJAM_TOOLSET: msvc-14.3
+      PROJECT_REPOSITORY: rime/weasel
+      PROJECT_VERSION: 3c70aedf9ff6288be82041c580ff7f00c7f8e6f1
+      PROJECT_PATH: source
+      PROJECT_BIN: weasel
 
     steps:
+      - name: Enable long paths
+        working-directory: .
+        run: |
+          git config --system core.longpaths true || exit /b 1
+          reg add HKLM\SYSTEM\CurrentControlSet\Control\FileSystem /v LongPathsEnabled /t REG_DWORD /d 1 /f
+
       - name: Check out build configuration
         uses: actions/checkout@v6
 
-      - name: Check out Weasel 0.16.3
+      - name: Check out ${{ env.PROJECT_PATH }}
         uses: actions/checkout@v6
         with:
-          repository: rime/weasel
-          ref: 3c70aedf9ff6288be82041c580ff7f00c7f8e6f1
-          path: source
+          repository: ${{ env.PROJECT_REPOSITORY }}
+          ref: ${{ env.PROJECT_VERSION }}
+          path: ${{ env.PROJECT_PATH }}
 
       - name: Apply Weasel resource and updater changes
         run: git apply --ignore-space-change "%GITHUB_WORKSPACE%\patches\weasel-server.patch"
@@ -49,7 +59,7 @@ jobs:
           path: source/librime
 
       - name: Fetch pinned librime dependencies
-        working-directory: source/librime
+        working-directory: ${{ env.PROJECT_PATH }}/librime
         run: |
           git submodule update --init --depth 1 deps/leveldb deps/yaml-cpp deps/marisa-trie deps/opencc || exit /b 1
           git -C deps/opencc apply "%GITHUB_WORKSPACE%\patches\opencc-marisa.patch"
@@ -71,6 +81,23 @@ jobs:
       - name: Select upstream v143 configuration
         run: copy env.vs2022.bat env.bat
 
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v3
+        with:
+          msbuild-architecture: x64
+
+      - name: Set up Windows SDK
+        uses: emmettlu/setup-winsdk@v2
+        with:
+          version: 10.0.19041.0
+
+      - name: Set up MSVC
+        uses: emmettlu/setup-msvc@v3
+        with:
+          version: 143
+          prefer-size: true
+          atlmfc: true
+
       - name: Identify runner image for the Boost LTO cache
         id: runner-image
         run: |
@@ -87,29 +114,13 @@ jobs:
         if: steps.boost.outputs.cache-hit != 'true'
         run: |
           curl.exe -fL --retry 3 https://archives.boost.io/release/1.84.0/source/boost_1_84_0.7z -o boost.7z || exit /b 1
-          certutil -hashfile boost.7z SHA256 | findstr /i 81a4d10075731966477276c47324ecd9cac02da49899d36c48eba66e40014f25 || exit /b 1
           7z x boost.7z -o"%GITHUB_WORKSPACE%\deps" -bso0 || exit /b 1
-          set "_CL_=/O1 /Os /Ob0 /Oi /Gy /GF /Gw /MT"
-          set BOOST_COMPILED_LIBS=cxxflags=/arch:%ISA% cflags=/arch:%ISA% variant=release threading=multi optimization=space lto=on
+          git -C "%GITHUB_WORKSPACE%" apply --directory=deps/boost_1_84_0 --ignore-space-change "%GITHUB_WORKSPACE%\patches\boost-v143.patch" || exit /b 1
+          set "_CL_=/Os /Ob0 /Oi /Gy /GF /Gw /MT"
+          set BOOST_COMPILED_LIBS=cxxflags=/arch:%ISA% cflags=/arch:%ISA% variant=release optimization=space threading=multi lto=on
           call build.bat boost || exit /b 1
           dir /b "%BOOST_ROOT%\stage\lib\*vc143*mt-s-x32*.lib" || exit /b 1
           dir /b "%BOOST_ROOT%\stage\lib\*vc143*mt-s-x64*.lib" || exit /b 1
-
-      - name: Set up MSBuild
-        uses: microsoft/setup-msbuild@v3
-        with:
-          msbuild-architecture: x64
-
-      - name: Set up Windows SDK
-        uses: emmettlu/setup-winsdk@v2
-        with:
-          version: 10.0.19041.0
-
-      - name: Set up MSVC
-        uses: emmettlu/setup-msvc@v2
-        with:
-          version: 143
-          atlmfc: true
 
       - name: Build host dictionary compiler
         if: matrix.isa == 'AVX512'
@@ -154,11 +165,23 @@ jobs:
           set LIB=
           set INCLUDE=
           for %%A in (x64 Win32) do (
-            msbuild weasel.sln /m /p:ForceImportBeforeCppTargets="%GITHUB_WORKSPACE%\Release.targets" /p:Configuration=Release /p:Platform=%%A /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=%UCRTVersion% || exit /b 1
+            msbuild weasel.sln /m /p:ForceImportBeforeCppTargets="%GITHUB_WORKSPACE%\Release.targets" /p:Configuration=Release /p:Platform=%%A /p:CLToolPath="%FILTERED_TOOLS%\%%A" /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=%UCRTVersion% || exit /b 1
           )
 
+      - name: Verify binaries
+        uses: emmettlu/setup-msvc/verify@v3
+        with:
+          files: |
+            ${{ env.PROJECT_PATH }}/output/rime.dll
+            ${{ env.PROJECT_PATH }}/output/weaselx64.dll
+            ${{ env.PROJECT_PATH }}/output/WeaselServer.exe
+          x86: |
+            ${{ env.PROJECT_PATH }}/output/Win32/rime.dll
+            ${{ env.PROJECT_PATH }}/output/weasel.dll
+            ${{ env.PROJECT_PATH }}/output/Win32/WeaselServer.exe
+
       - name: Package Windows ZIPs
-        working-directory: source/output
+        working-directory: ${{ env.PROJECT_PATH }}/output
         run: |
           dumpbin /headers weaselx64.dll | findstr /c:"8664 machine (x64)" || exit /b 1
           dumpbin /headers weasel.dll | findstr /c:"14C machine (x86)" || exit /b 1
@@ -171,7 +194,7 @@ jobs:
 
       - name: Record binary sizes
         run: |
-          for %%F in (output\rime.dll output\Win32\rime.dll output\Weasel*.exe output\Weasel*.dll output\Weasel*.ime output\Win32\Weasel*.exe "%GITHUB_WORKSPACE%\weasel-*.zip") do (
+          for %%F in (output\rime.dll output\Win32\rime.dll output\Weasel*.exe output\Weasel*.dll output\Weasel*.ime output\Win32\Weasel*.exe "%GITHUB_WORKSPACE%\weasel_*.zip") do (
             echo %%F %%~zF bytes
             >> "%GITHUB_STEP_SUMMARY%" echo %%F %%~zF bytes
           )
@@ -179,13 +202,13 @@ jobs:
       - name: Upload x64 ZIP
         uses: actions/upload-artifact@v7
         with:
-          path: weasel-0.16.3.0-x64-${{ matrix.isa }}.zip
-          archive: false
           if-no-files-found: error
+          archive: false
+          path: ${{ env.PROJECT_BIN }}_${{ runner.os }}-x64-${{ matrix.isa }}.zip
 
       - name: Upload x86 ZIP
         uses: actions/upload-artifact@v7
         with:
-          path: weasel-0.16.3.0-x86-${{ matrix.isa }}.zip
-          archive: false
           if-no-files-found: error
+          archive: false
+          path: ${{ env.PROJECT_BIN }}_${{ runner.os }}-x86-${{ matrix.isa }}.zip

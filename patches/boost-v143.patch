@@ -1,0 +1,31 @@
+--- a/tools/build/src/tools/msvc.jam
++++ b/tools/build/src/tools/msvc.jam
+@@ -1134,5 +1134,5 @@
+             # global setup command for which target platform:
+             # setup-options = [ feature.get-values <setup-options-$(c)> : $(options) ] ;
+-            setup-options ?= $(default-global-setup-options) ;
++            setup-options ?= $(default-global-setup-options) 10.0.19041.0 ;
+         }
+         else
+@@ -1928,6 +1928,6 @@
+     #
+
+-    toolset.flags msvc.compile OPTIONS <optimization>speed : /O2 ;
+-    toolset.flags msvc.compile OPTIONS <optimization>space : /O1 ;
++    toolset.flags msvc.compile OPTIONS <optimization>speed : /Os ;
++    toolset.flags msvc.compile OPTIONS <optimization>space : /Os ;
+
+     toolset.flags msvc.compile OPTIONS $(.cpu-arch-ia64)/<instruction-set>$(.cpu-type-itanium) : /G1 ;
+--- a/tools/build/src/engine/config_toolset.bat
++++ b/tools/build/src/engine/config_toolset.bat
+@@ -154,8 +154,8 @@
+ REM return to current directory as vsdevcmd_end.bat switches to %USERPROFILE%\Source if it exists.
+ pushd %CD%
+-if "_%VSINSTALLDIR%_" == "__" call :Call_If_Exists "%B2_TOOLSET_ROOT%Auxiliary\Build\vcvarsall.bat" %B2_BUILD_ARGS%
++if "_%VSINSTALLDIR%_" == "__" call :Call_If_Exists "%B2_TOOLSET_ROOT%Auxiliary\Build\vcvarsall.bat" %B2_BUILD_ARGS% 10.0.19041.0
+ popd
+ @REM set "B2_CXX="%CXX%" /nologo /MP /MT /TP /Feb2 /wd4996 /O2 /GL /EHsc"
+-set "B2_CXX="%CXX%" /nologo -TP /wd4996 /wd4675 /EHs /GR /Zc:throwingNew /O2 /Ob2 /W3 /MD /Zc:forScope /Zc:wchar_t /Zc:inline /Gw /favor:blend /Feb2"
++set "B2_CXX="%CXX%" /nologo -TP /wd4996 /wd4675 /EHs /GR /Zc:throwingNew /Os /Ob2 /W3 /MD /Zc:forScope /Zc:wchar_t /Zc:inline /Gw /favor:blend /Feb2"
+ set "B2_CXX_LINK=/link kernel32.lib advapi32.lib user32.lib"
+ set "_known_=1"

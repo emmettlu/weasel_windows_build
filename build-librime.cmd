@@ -44,7 +44,7 @@ cmake -S librime -B "%build%" %common% ^
   "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY_RELEASE=%build%\implib" ^
   -DENABLE_LOGGING=OFF -DBUILD_STATIC=ON -DBUILD_SHARED_LIBS=ON -DBUILD_MERGED_PLUGINS=ON -DBUILD_TEST=OFF || exit /b 1
 set "_CL_=%release_flags%"
-cmake --build "%build%" --config Release --target rime --parallel || exit /b 1
+cmake --build "%build%" --config Release --target rime --parallel -- /p:CLToolPath="%FILTERED_TOOLS%\%platform%" || exit /b 1
 copy /y "%build%\bin\Release\rime.dll" "%out%\rime.dll" || exit /b 1
 copy /y "%build%\implib\rime.lib" "%libdir%\rime.lib" || exit /b 1
 if "%platform%"=="Win32" exit /b 0
@@ -59,5 +59,5 @@ cmake -S "librime\deps\%1" -B "%build%-%1" %common% ^
   "-DCMAKE_INSTALL_PREFIX=%deps%" "-DCMAKE_PREFIX_PATH=%deps%" ^
   -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF %~2 %~3 %~4 %~5 || exit /b 1
 set "_CL_=%release_flags%"
-cmake --build "%build%-%1" --config Release --target install --parallel || exit /b 1
+cmake --build "%build%-%1" --config Release --target install --parallel -- /p:CLToolPath="%FILTERED_TOOLS%\%platform%" || exit /b 1
 exit /b 0

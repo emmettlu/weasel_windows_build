@@ -9,7 +9,7 @@ if "%arch%"=="x86" (
   exit /b 2
 )
 set "stage=%RUNNER_TEMP%\weasel-%arch%"
-set "archive=%GITHUB_WORKSPACE%\weasel-0.16.3.0-%arch%-%ISA%.zip"
+set "archive=%GITHUB_WORKSPACE%\%PROJECT_BIN%_Windows-%arch%-%ISA%.zip"
 mkdir "%stage%" || exit /b 1
 for %%F in (WeaselSetup.exe weasel.dll weasel.ime LICENSE.txt 7z.dll 7z.exe 7-zip-license.txt curl.exe curl-ca-bundle.crt COPYING-curl.txt rime-install.bat rime-install-config.bat) do (
   copy /y "%%F" "%stage%\" >nul || exit /b 1
